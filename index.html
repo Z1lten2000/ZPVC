@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Casino Dashboard</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg: #0a0514;
+            --card: rgba(26, 15, 52, 0.9);
+            --accent: #9d4edd;
+            --gold: #ffb700;
+            --success: #00f5d4;
+            --danger: #ff0054;
+            --text: #ffffff;
+            --subtext: #aaaaaa;
+        }
+
+        body {
+            background: var(--bg); color: var(--text); font-family: 'Inter', sans-serif;
+            margin: 0; padding: 15px; overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Header */
+        .header {
+            background: linear-gradient(135deg, #240046, #3c096c);
+            padding: 20px; border-radius: 20px; 
+            box-shadow: 0 10px 20px rgba(0,0,0,0.3);
+            display: flex; align-items: center; gap: 15px; margin-bottom: 20px;
+        }
+        .avatar { width: 55px; height: 55px; border-radius: 50%; border: 2px solid var(--accent); object-fit: cover; }
+        .user-info h2 { margin: 0; font-size: 18px; }
+        .user-info p { margin: 2px 0 0; color: var(--accent); font-size: 13px; }
+
+        /* Main Balance */
+        .balance-card {
+            background: var(--card); padding: 25px; border-radius: 24px; text-align: center;
+            border: 1px solid rgba(157, 78, 221, 0.3); margin-bottom: 20px;
+            box-shadow: 0 0 20px rgba(157, 78, 221, 0.1);
+        }
+        .bal-label { font-size: 12px; color: var(--subtext); text-transform: uppercase; letter-spacing: 1px; }
+        .bal-val { font-size: 36px; font-weight: 800; color: var(--gold); margin-top: 5px; text-shadow: 0 0 15px rgba(255, 183, 0, 0.2); }
+
+        /* Navigation */
+        .tabs { display: flex; gap: 8px; background: rgba(255,255,255,0.05); padding: 5px; border-radius: 16px; margin-bottom: 20px; }
+        .tab { 
+            flex: 1; padding: 12px; text-align: center; border-radius: 12px; 
+            font-size: 13px; font-weight: 600; color: var(--subtext); transition: 0.3s; cursor: pointer;
+        }
+        .tab.active { background: var(--accent); color: white; box-shadow: 0 4px 12px rgba(157, 78, 221, 0.4); }
+
+        /* Sections */
+        .section { display: none; animation: fadeIn 0.4s ease; }
+        .section.active { display: block; }
+
+        /* Stats Rows */
+        .stat-card {
+            background: var(--card); padding: 15px 20px; border-radius: 16px; margin-bottom: 10px;
+            display: flex; justify-content: space-between; align-items: center; 
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        .stat-title { font-size: 13px; color: var(--subtext); }
+        .stat-val { font-weight: 700; font-size: 15px; }
+
+        /* Transactions */
+        .trans-item {
+            background: var(--card); padding: 15px; border-radius: 16px; margin-bottom: 8px;
+            display: flex; justify-content: space-between; align-items: center;
+            border-left: 3px solid #555;
+        }
+        .trans-item.win { border-left-color: var(--success); }
+        .trans-item.loss { border-left-color: var(--danger); }
+        
+        .t-left { display: flex; flex-direction: column; }
+        .t-name { font-weight: 600; font-size: 14px; margin-bottom: 2px; }
+        .t-date { font-size: 11px; color: var(--subtext); }
+        .t-amount { font-weight: 700; font-size: 15px; }
+
+        /* --- INVENTORY STYLES (UPDATED) --- */
+        
+        /* Sorting Buttons */
+        .sort-controls {
+            display: flex; gap: 8px; margin-bottom: 15px; overflow-x: auto; padding-bottom: 5px;
+            -ms-overflow-style: none; scrollbar-width: none;
+        }
+        .sort-controls::-webkit-scrollbar { display: none; }
+        
+        .sort-btn {
+            background: rgba(255,255,255,0.1); border: none; color: var(--subtext);
+            padding: 8px 14px; border-radius: 12px; font-size: 12px; font-weight: 600;
+            white-space: nowrap; transition: 0.2s; cursor: pointer; flex-shrink: 0;
+        }
+        .sort-btn.active { background: var(--accent); color: white; box-shadow: 0 2px 8px rgba(157, 78, 221, 0.4); }
+
+        /* Inventory Grid */
+        .inv-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+        
+        .inv-card { 
+            background: var(--card); padding: 12px; border-radius: 16px;
+            border: 1px solid rgba(255,255,255,0.05); position: relative;
+            display: flex; flex-direction: column; height: 100%; box-sizing: border-box;
+        }
+
+        .inv-top {
+            display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 5px;
+        }
+        
+        .inv-emoji { font-size: 32px; line-height: 1; }
+        
+        /* Heart Icon */
+        .inv-fav { 
+            font-size: 16px; color: rgba(255,255,255,0.2); 
+        }
+        .inv-fav.is-active { color: #ff0054; text-shadow: 0 0 10px rgba(255, 0, 84, 0.5); }
+
+        .inv-count { 
+            background: rgba(255,255,255,0.1); color: white; 
+            font-size: 10px; padding: 2px 6px; border-radius: 6px;
+            position: absolute; top: 12px; right: 40px; /* Shifted to avoid heart */
+        }
+
+        .inv-name { font-size: 13px; font-weight: 700; margin-bottom: 8px; line-height: 1.2; flex-grow: 1; }
+
+        /* Details Section */
+        .inv-meta {
+            border-top: 1px solid rgba(255,255,255,0.1);
+            padding-top: 8px;
+            font-size: 10px; color: var(--subtext);
+            display: flex; flex-direction: column; gap: 3px;
+        }
+        
+        .meta-row { display: flex; justify-content: space-between; }
+        .meta-source { color: var(--accent); font-weight: 600; margin-bottom: 2px; }
+        .price-tag { color: var(--gold); font-weight: 600; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <img id="uPic" class="avatar" style="display:none">
+        <div id="uAlt" class="avatar" style="background:var(--accent); display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:24px">?</div>
+        <div class="user-info">
+            <h2 id="uName">Загрузка...</h2>
+            <p id="uID">@username</p>
+        </div>
+    </div>
+
+    <div class="balance-card">
+        <div class="bal-label">Ваш баланс</div>
+        <div class="bal-val" id="balance">0</div>
+    </div>
+
+    <div class="tabs">
+        <div class="tab active" onclick="showTab('stats', this)">📊 Инфо</div>
+        <div class="tab" onclick="showTab('trans', this)">💸 История</div>
+        <div class="tab" onclick="showTab('inv', this)">🎒 Вещи</div>
+    </div>
+
+    <div id="stats" class="section active">
+        <div style="background:rgba(0,0,0,0.2); padding:10px; border-radius:20px; margin-bottom:20px">
+            <canvas id="statChart" style="max-height: 200px;"></canvas>
+        </div>
+        
+        <div class="stat-card">
+            <span class="stat-title">Всего ставок</span>
+            <span class="stat-val" id="wagered">0</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-title">Всего выиграно</span>
+            <span class="stat-val" style="color:var(--success)" id="totalWon">0</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-title">Приглашено друзей</span>
+            <span class="stat-val" style="color:var(--accent)" id="refs">0</span>
+        </div>
+    </div>
+
+    <div id="trans" class="section">
+        <div id="transList"></div>
+    </div>
+
+    <div id="inv" class="section">
+        <div class="sort-controls">
+            <button class="sort-btn active" onclick="sortInv('date', this)">🕒 Новые</button>
+            <button class="sort-btn" onclick="sortInv('price_desc', this)">💰 Дорогие</button>
+            <button class="sort-btn" onclick="sortInv('chance', this)">🍀 Редкие</button>
+            <button class="sort-btn" onclick="sortInv('fav', this)">❤️ Избранное</button>
+        </div>
+        
+        <div id="invList" class="inv-grid"></div>
+    </div>
+
+    <script>
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+
+        // 1. Получение данных из URL
+        const params = new URLSearchParams(window.location.search);
+        const getJ = (k) => {
+            try { return JSON.parse(decodeURIComponent(params.get(k) || '[]')); } 
+            catch(e) { return []; }
+        };
+
+        const data = {
+            balance: parseInt(params.get('b') || 0),
+            wins: parseInt(params.get('w') || 0),
+            losses: parseInt(params.get('l') || 0),
+            wagered: parseInt(params.get('bet') || 0),
+            won: parseInt(params.get('won') || 0),
+            refs: parseInt(params.get('ref') || 0),
+            transactions: getJ('trans'),
+            inventory: getJ('inv') 
+            // Ожидаемый формат инвентаря от бота: 
+            // { n: "Name", e: "Emoji", c: Count, p: Price, w: Weight/Chance, s: Source, f: IsFav (1/0) }
+        };
+
+        // 2. Отображение профиля
+        const user = tg.initDataUnsafe.user;
+        if(user) {
+            document.getElementById('uName').innerText = user.first_name;
+            document.getElementById('uID').innerText = user.username ? '@' + user.username : 'ID: ' + user.id;
+            if(user.photo_url) {
+                document.getElementById('uPic').src = user.photo_url;
+                document.getElementById('uPic').style.display = 'block';
+                document.getElementById('uAlt').style.display = 'none';
+            } else { document.getElementById('uAlt').innerText = user.first_name[0]; }
+        }
+
+        // 3. Заполнение статистики
+        document.getElementById('balance').innerText = data.balance.toLocaleString() + ' 💰';
+        document.getElementById('wagered').innerText = data.wagered.toLocaleString();
+        document.getElementById('totalWon').innerText = data.won.toLocaleString();
+        document.getElementById('refs').innerText = data.refs;
+
+        // 4. Диаграмма
+        const chartData = (data.wins === 0 && data.losses === 0) ? [1, 0] : [data.wins, data.losses];
+        const chartColors = (data.wins === 0 && data.losses === 0) ? ['#333', '#333'] : ['#00f5d4', '#ff0054'];
+
+        new Chart(document.getElementById('statChart'), {
+            type: 'doughnut',
+            data: {
+                labels: ['Победы', 'Поражения'],
+                datasets: [{
+                    data: chartData,
+                    backgroundColor: chartColors,
+                    borderWidth: 0,
+                    hoverOffset: 4
+                }]
+            },
+            options: { 
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { 
+                    legend: { 
+                        display: true,
+                        position: 'bottom',
+                        labels: { color: '#ffffff', font: { family: 'Inter', size: 12 }, padding: 20 }
+                    }
+                }, 
+                cutout: '75%' 
+            }
+        });
+
+        // 5. Транзакции
+        const tList = document.getElementById('transList');
+        if(data.transactions.length > 0) {
+            tList.innerHTML = data.transactions.map(t => {
+                let statusClass = '', amountSign = '', amountColor = '#fff';
+                if(t.s === 'w') { statusClass = 'win'; amountSign = '+'; amountColor = 'var(--success)'; }
+                else if(t.s === 'l') { statusClass = 'loss'; amountSign = ''; amountColor = 'var(--danger)'; }
+                return `
+                <div class="trans-item ${statusClass}">
+                    <div class="t-left">
+                        <div class="t-name">${t.t}</div>
+                        <div class="t-date">${t.d}</div>
+                    </div>
+                    <div class="t-amount" style="color:${amountColor}">
+                        ${amountSign}${t.a.toLocaleString()}
+                    </div>
+                </div>
+            `}).join('');
+        } else { 
+            tList.innerHTML = '<div style="text-align:center; padding:40px; color:#666">История пуста 🕸</div>'; 
+        }
+
+        // 6. ЛОГИКА ИНВЕНТАРЯ С СОРТИРОВКОЙ
+        function renderInventory(sortMode) {
+            const iList = document.getElementById('invList');
+            let items = [...data.inventory]; // Копия массива для сортировки
+
+            if(items.length === 0) {
+                iList.innerHTML = '<div style="grid-column:1/3; text-align:center; padding:40px; color:#666">В инвентаре пусто 🎒</div>';
+                return;
+            }
+
+            // Логика сортировки
+            if(sortMode === 'price_desc') {
+                // По цене (убывание), если нет цены - считаем 0
+                items.sort((a, b) => (b.p || 0) - (a.p || 0));
+            } else if(sortMode === 'chance') {
+                // По редкости (шанс: чем меньше число, тем реже). Сортируем по возрастанию шанса.
+                items.sort((a, b) => (a.w || 100) - (b.w || 100));
+            } else if(sortMode === 'fav') {
+                // Сначала избранное
+                items.sort((a, b) => (b.f || 0) - (a.f || 0));
+            } 
+            // 'date' (по умолчанию) - оставляем как пришло (обычно новые в конце или начале массива)
+
+            iList.innerHTML = items.map(i => {
+                // Безопасное получение данных (если бот еще не обновился)
+                const price = i.p ? i.p.toLocaleString() : '---';
+                const chance = i.w ? i.w + '%' : '---';
+                const source = i.s ? i.s : 'Неизвестно';
+                const isFav = i.f === 1 ? 'is-active' : '';
+                const favIcon = i.f === 1 ? '❤️' : '🤍';
+
+                return `
+                <div class="inv-card">
+                    <div class="inv-top">
+                        <span class="inv-emoji">${i.e}</span>
+                        <div class="inv-fav ${isFav}">${favIcon}</div>
+                    </div>
+                    ${i.c > 1 ? `<span class="inv-count">x${i.c}</span>` : ''}
+                    
+                    <div class="inv-name">${i.n}</div>
+                    
+                    <div class="inv-meta">
+                        <div class="meta-source">📦 ${source}</div>
+                        <div class="meta-row">
+                            <span>Цена: <span class="price-tag">${price}</span></span>
+                            <span>Шанс: ${chance}</span>
+                        </div>
+                    </div>
+                </div>
+            `}).join('');
+        }
+
+        // Функция обработки клика по кнопке сортировки
+        function sortInv(mode, btn) {
+            // Визуальное обновление кнопок
+            document.querySelectorAll('.sort-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            
+            // Рендер
+            renderInventory(mode);
+            tg.HapticFeedback.impactOccurred('light');
+        }
+
+        // Инициализация инвентаря
+        renderInventory('date');
+
+        // Переключение табов
+        function showTab(id, el) {
+            document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            el.classList.add('active');
+            tg.HapticFeedback.impactOccurred('light');
+        }
+    </script>
+</body>
+</html>
